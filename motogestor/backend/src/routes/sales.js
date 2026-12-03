@@ -14,7 +14,7 @@ router.get('/', async (req, res, next) => {
       filter.saleDate = {}
 
       if (start) filter.saleDate.$gte = new Date(start)
-      if (end) filter.saleDate.𝑙𝑡𝑒 = 𝑛𝑒𝑤𝐷𝑎𝑡𝑒(`{end}T23:59:59.999`)
+     if (end) filter.saleDate.$lte = new Date(`${end}T23:59:59.999`)
     }
 
     const sales = await Sale.find(filter)

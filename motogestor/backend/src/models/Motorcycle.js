@@ -53,6 +53,9 @@ const motorcycleSchema = new mongoose.Schema({
 
 motorcycleSchema.index({ brand: 1, model: 1 })
 motorcycleSchema.index({ status: 1 })
-motorcycleSchema.index({ plate: 1 }, { unique: true, sparse: true })
+motorcycleSchema.index(
+  { plate: 1 },
+  { unique: true, partialFilterExpression: { plate: { $gt: '' } } }
+)
 
 export default mongoose.model('Motorcycle', motorcycleSchema)
