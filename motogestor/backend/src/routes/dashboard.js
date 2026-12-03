@@ -12,11 +12,11 @@ router.get('/', async (req, res, next) => {
         Motorcycle.countDocuments({ status: 'disponivel' }),
         Motorcycle.countDocuments({ status: 'reservada' }),
         Motorcycle.countDocuments({ status: 'vendida' }),
-        Sale.aggregate([
+       Sale.aggregate([
           {
             $group: {
               _id: null,
-              revenue: { 𝑠𝑢𝑚: 'salePrice' },
+              revenue: { $sum: '$salePrice' },
               count: { $sum: 1 }
             }
           }
