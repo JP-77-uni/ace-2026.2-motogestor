@@ -1,49 +1,14 @@
 import mongoose from 'mongoose'
 
 const motorcycleSchema = new mongoose.Schema({
-  brand: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  model: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  year: {
-    type: Number,
-    required: true,
-    min: 1900,
-    max: 2100
-  },
-  color: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  price: {
-    type: Number,
-    required: true,
-    min: 0
-  },
-  plate: {
-    type: String,
-    trim: true,
-    uppercase: true,
-    default: ''
-  },
-  chassis: {
-    type: String,
-    trim: true,
-    uppercase: true,
-    default: ''
-  },
-  description: {
-    type: String,
-    trim: true,
-    default: ''
-  },
+  brand: { type: String, required: true, trim: true },
+  model: { type: String, required: true, trim: true },
+  year: { type: Number, required: true, min: 1900, max: 2100 },
+  color: { type: String, required: true, trim: true },
+  price: { type: Number, required: true, min: 0.01 },
+  plate: { type: String, trim: true, uppercase: true, default: '' },
+  chassis: { type: String, trim: true, uppercase: true, default: '' },
+  description: { type: String, trim: true, default: '' },
   status: {
     type: String,
     enum: ['disponivel', 'reservada', 'vendida'],
@@ -56,6 +21,10 @@ motorcycleSchema.index({ status: 1 })
 motorcycleSchema.index(
   { plate: 1 },
   { unique: true, partialFilterExpression: { plate: { $gt: '' } } }
+)
+motorcycleSchema.index(
+  { chassis: 1 },
+  { unique: true, partialFilterExpression: { chassis: { $gt: '' } } }
 )
 
 export default mongoose.model('Motorcycle', motorcycleSchema)
