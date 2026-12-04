@@ -1,101 +1,94 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import {
-  LayoutDashboard,
-  Bike,
-  ChartNoAxesCombined,
-  LogOut,
-  Menu,
-  X,
-  ShieldCheck
-} from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { HandCoins, LayoutDashboard, LogOut, Menu, Warehouse, X } from 'lucide-react'
+import BrandMark from './BrandMark'
+import { clearSession, getUser } from '../utils/auth'
+
+const links = [
+  { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
+  { to: '/motocicletas', label: 'Estoque', icon: Warehouse },
+  { to: '/vendas', label: 'Vendas', icon: HandCoins }
+]
 
 export default function Layout() {
   const navigate = useNavigate()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const user = JSON.parse(
-    sessionStorage.getItem('motogestor_user') || '{"name":"Administrador"}'
-  )
+  const location = useLocation()
+  const [open, setOpen] = useState(false)
+  const user = getUser()
+
+  useEffect(() => {
+    setOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = event => event.key === 'Escape' && setOpen(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
 
   function logout() {
-    sessionStorage.removeItem('motogestor_token')
-    sessionStorage.removeItem('motogestor_user')
+    clearSession()
     navigate('/login')
   }
 
-  const links = [
-    { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
-    { to: '/motocicletas', label: 'Estoque', icon: Bike },
-    { to: '/vendas', label: 'Vendas', icon: ChartNoAxesCombined }
-  ]
-
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <div className="brand">
-          <div className="brand-symbol"><Bike size={25} /></div>
+    <div className="app">
+      <header className="mobilebar">
+        <button className="icon-button" aria-label="Abrir menu" onClick={() => setOpen(true)}>
+          <Menu size={22} />
+        </button>
+        <BrandMark size={30} />
+        <strong>MotoGestor</strong>
+      </header>
+
+      <aside className={`sidebar${open ? ' open' : ''}`}>
+        <div className="side-brand">
+          <BrandMark />
           <div>
-            <strong>MOTOGESTOR</strong>
-            <span>GESTÃO COMERCIAL</span>
+            <strong>MotoGestor</strong>
+            <span>Senador Pompeu – CE</span>
           </div>
-          <button className="mobile-close" onClick={() => setMenuOpen(false)}>
+          <button className="icon-button side-close" aria-label="Fechar menu" onClick={() => setOpen(false)}>
             <X size={20} />
           </button>
         </div>
-        <div className="side-caption">MENU PRINCIPAL</div>
-        <nav className="side-nav">
-          {links.map(link => {
-            const Icon = link.icon
-            return (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end={link.end}
-                onClick={() => setMenuOpen(false)}
-                className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}
-              >
-                <Icon size={19} />
-                <span>{link.label}</span>
-              </NavLink>
-            )
-          })}
+
+        <p className="side-label">Menu</p>
+        <nav className="side-nav" aria-label="Principal">
+          {links.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
+              <Icon size={20} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="secure-note">
-            <ShieldCheck size={20} />
+
+        <div className="side-bottom">
+          <div className="store-card">
+            <span className="store-plate">PRIME</span>
             <div>
-              <strong>Ambiente protegido</strong>
-              <span>Acesso administrativo</span>
+              <strong>Prime Promotora</strong>
+              <span>Venda de motos</span>
             </div>
           </div>
-          <button className="logout-button" onClick={logout}>
-            <LogOut size={18} />
-            Encerrar sessão
-          </button>
-        </div>
-      </aside>
-      {menuOpen && <div className="mobile-overlay" onClick={() => setMenuOpen(false)} />}
-      <main className="main-area">
-        <header className="topbar">
-          <button className="mobile-menu" onClick={() => setMenuOpen(true)}>
-            <Menu size={22} />
-          </button>
-          <div className="breadcrumb">PRIME PROMOTORA <span>/</span> PAINEL DE GESTÃO</div>
-          <div className="user-area">
-            <div className="user-avatar">{user.name?.charAt(0).toUpperCase()}</div>
-            <div className="user-info">
+          <div className="user-row">
+            <span className="avatar">{user.name?.charAt(0).toUpperCase()}</span>
+            <div>
               <strong>{user.name}</strong>
               <span>Administrador</span>
             </div>
+            <button className="icon-button" aria-label="Sair" title="Sair" onClick={logout}>
+              <LogOut size={18} />
+            </button>
           </div>
-        </header>
-        <div className="page-content">
-          <Outlet />
         </div>
-        <footer className="footer">
-          <span>MotoGestor</span>
-          <span>Controle comercial de motocicletas</span>
-        </footer>
+      </aside>
+
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+
+      <main className="content">
+        <Outlet />
       </main>
     </div>
   )

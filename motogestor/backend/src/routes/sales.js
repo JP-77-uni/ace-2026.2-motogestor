@@ -13,13 +13,14 @@ router.get('/', async (req, res, next) => {
     if (start || end) {
       filter.saleDate = {}
 
-      if (start) filter.saleDate.$gte = new Date(start)
-     if (end) filter.saleDate.$lte = new Date(`${end}T23:59:59.999`)
+      if (start) filter.saleDate.$gte = new Date(`${start}T00:00:00.000`)
+      if (end) filter.saleDate.$lte = new Date(`${end}T23:59:59.999`)
     }
 
     const sales = await Sale.find(filter)
-      .populate('motorcycle', 'brand model year color')
+      .populate('motorcycle', 'brand model year color plate')
       .sort({ saleDate: -1 })
+      .limit(1000)
 
     res.json(sales)
   } catch (error) {
@@ -28,20 +29,18 @@ router.get('/', async (req, res, next) => {
 })
 
 router.post('/', async (req, res, next) => {
-  let motorcycle
-
   try {
     const data = saleSchema.parse(req.body)
 
-    motorcycle = await Motorcycle.findOneAndUpdate(
-      { _id: data.motorcycleId, status: 'disponivel' },
+    const motorcycle = await Motorcycle.findOneAndUpdate(
+      { _id: data.motorcycleId, status: { $in: ['disponivel', 'reservada'] } },
       { $set: { status: 'vendida' } },
       { new: true }
     )
 
     if (!motorcycle) {
       return res.status(409).json({
-        message: 'Motocicleta indisponível ou já comercializada'
+        message: 'Esta moto não está disponível ou já foi vendida'
       })
     }
 

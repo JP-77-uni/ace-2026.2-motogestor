@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "nodemon src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node --test",
+    "admin:senha": "node scripts/redefinir-senha.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

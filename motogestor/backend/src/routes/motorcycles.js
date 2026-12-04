@@ -4,19 +4,19 @@ import Sale from '../models/Sale.js'
 import { motorcycleSchema } from '../utils/validators.js'
 
 const router = Router()
+const statuses = ['disponivel', 'reservada', 'vendida']
+const notFound = { message: 'Moto não encontrada' }
 
 router.get('/', async (req, res, next) => {
   try {
-    const { search = '', status = '' } = req.query
+    const search = String(req.query.search || '').trim().slice(0, 60)
+    const status = String(req.query.status || '')
     const filter = {}
 
-    if (status) filter.status = status
+    if (statuses.includes(status)) filter.status = status
 
     if (search) {
-      const regex = new RegExp(
-        String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-        'i'
-      )
+      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
 
       filter.$or = [
         { brand: regex },
@@ -26,7 +26,7 @@ router.get('/', async (req, res, next) => {
       ]
     }
 
-    const motorcycles = await Motorcycle.find(filter).sort({ createdAt: -1 })
+    const motorcycles = await Motorcycle.find(filter).sort({ createdAt: -1 }).limit(1000)
     res.json(motorcycles)
   } catch (error) {
     next(error)
@@ -37,9 +37,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const motorcycle = await Motorcycle.findById(req.params.id)
 
-    if (!motorcycle) {
-      return res.status(404).json({ message: 'Motocicleta não encontrada' })
-    }
+    if (!motorcycle) return res.status(404).json(notFound)
 
     res.json(motorcycle)
   } catch (error) {
@@ -53,7 +51,7 @@ router.post('/', async (req, res, next) => {
 
     if (data.status === 'vendida') {
       return res.status(400).json({
-        message: 'Utilize o registro de venda para marcar uma motocicleta como vendida'
+        message: 'Para marcar uma moto como vendida, use o registro de venda'
       })
     }
 
@@ -67,22 +65,19 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     const data = motorcycleSchema.parse(req.body)
-    const current = await Motorcycle.findById(req.params.id)
-
-    if (!current) {
-      return res.status(404).json({ message: 'Motocicleta não encontrada' })
-    }
-
-    if (current.status === 'vendida') {
-      return res.status(409).json({
-        message: 'Motocicletas vendidas não podem ser editadas'
-      })
-    }
 
     if (data.status === 'vendida') {
       return res.status(400).json({
-        message: 'Utilize o registro de venda para marcar uma motocicleta como vendida'
+        message: 'Para marcar uma moto como vendida, use o registro de venda'
       })
+    }
+
+    const current = await Motorcycle.findById(req.params.id)
+
+    if (!current) return res.status(404).json(notFound)
+
+    if (current.status === 'vendida') {
+      return res.status(409).json({ message: 'Motos vendidas não podem ser editadas' })
     }
 
     Object.assign(current, data)
@@ -98,13 +93,11 @@ router.delete('/:id', async (req, res, next) => {
   try {
     const motorcycle = await Motorcycle.findById(req.params.id)
 
-    if (!motorcycle) {
-      return res.status(404).json({ message: 'Motocicleta não encontrada' })
-    }
+    if (!motorcycle) return res.status(404).json(notFound)
 
     if (motorcycle.status !== 'disponivel') {
       return res.status(409).json({
-        message: 'Somente motocicletas disponíveis podem ser excluídas'
+        message: 'Só é possível excluir motos com a situação disponível'
       })
     }
 
@@ -112,12 +105,12 @@ router.delete('/:id', async (req, res, next) => {
 
     if (hasSale) {
       return res.status(409).json({
-        message: 'Esta motocicleta possui histórico comercial e não pode ser excluída'
+        message: 'Esta moto tem histórico de venda e não pode ser excluída'
       })
     }
 
     await motorcycle.deleteOne()
-    res.json({ message: 'Motocicleta excluída com sucesso' })
+    res.json({ message: 'Moto excluída com sucesso' })
   } catch (error) {
     next(error)
   }

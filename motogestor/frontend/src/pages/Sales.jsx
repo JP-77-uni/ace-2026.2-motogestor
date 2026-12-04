@@ -1,20 +1,18 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, CircleDollarSign, Plus, TrendingUp, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { CircleDollarSign, Download, Plus, Receipt, TrendingUp } from 'lucide-react'
 import api from '../services/api'
+import Modal from '../components/Modal'
+import SalesLedger from '../components/SalesLedger'
+import { money, paymentLabels } from '../utils/format'
+import { getErrorMessage } from '../utils/errors'
+import { csvNumber, downloadCsv } from '../utils/csv'
 
-const money = value => new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL'
-}).format(value || 0)
-
-const date = value => new Date(value).toLocaleDateString('pt-BR')
-
-const methods = {
-  pix: 'Pix',
-  dinheiro: 'Dinheiro',
-  cartao: 'Cartão',
-  financiamento: 'Financiamento',
-  outro: 'Outro'
+const today = () => {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
 }
 
 export default function Sales() {
@@ -24,29 +22,44 @@ export default function Sales() {
   const [motorcycleId, setMotorcycleId] = useState('')
   const [salePrice, setSalePrice] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('pix')
-  const [saleDate, setSaleDate] = useState(new Date().toISOString().slice(0, 10))
+  const [saleDate, setSaleDate] = useState(today)
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [dateStart, setDateStart] = useState('')
   const [dateEnd, setDateEnd] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
 
   async function load() {
     try {
       const [salesResponse, motorcyclesResponse] = await Promise.all([
         api.get('/sales'),
-        api.get('/motorcycles', { params: { status: 'disponivel' } })
+        api.get('/motorcycles')
       ])
       setSales(salesResponse.data)
-      setAvailable(motorcyclesResponse.data)
-    } catch {
-      setError('Não foi possível carregar os dados comerciais.')
+      setAvailable(motorcyclesResponse.data.filter(item => item.status !== 'vendida'))
+      setError('')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Não foi possível carregar as vendas.'))
     }
   }
 
   useEffect(() => {
     load()
   }, [])
+
+  useEffect(() => {
+    if (searchParams.get('novo') === '1') {
+      openModal()
+      setSearchParams({})
+    }
+  }, [searchParams, setSearchParams])
+
+  function openModal() {
+    setError('')
+    setSaleDate(today())
+    setModal(true)
+  }
 
   const selected = available.find(item => item._id === motorcycleId)
 
@@ -68,7 +81,7 @@ export default function Sales() {
       setNotes('')
       await load()
     } catch (err) {
-      setError(err.response?.data?.message || 'Não foi possível registrar a venda.')
+      setError(getErrorMessage(err, 'Não foi possível registrar a venda.'))
     } finally {
       setLoading(false)
     }
@@ -83,146 +96,150 @@ export default function Sales() {
 
   const total = filtered.reduce((sum, sale) => sum + sale.salePrice, 0)
 
-  return (
-    <div className="sales-page">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">MOVIMENTAÇÃO COMERCIAL</span>
-          <h1>Vendas</h1>
-          <p>Registre negociações e acompanhe o histórico comercial.</p>
-        </div>
-        <button className="primary-button" onClick={() => {
-          setError('')
-          setModal(true)
-        }}>
-          <Plus size={18} /> Registrar venda
-        </button>
-      </div>
+  function exportCsv() {
+    downloadCsv(
+      'vendas-motogestor.csv',
+      ['Data', 'Moto', 'Pagamento', 'Valor (R$)', 'Observações'],
+      filtered.map(sale => [
+        new Date(sale.saleDate).toLocaleDateString('pt-BR'),
+        sale.motorcycleName,
+        paymentLabels[sale.paymentMethod] || sale.paymentMethod,
+        csvNumber(sale.salePrice),
+        sale.notes
+      ])
+    )
+  }
 
-      <section className="stats-grid sales-stats">
-        <article className="stat-card">
-          <div className="stat-top"><span>Vendas no filtro</span><div className="stat-icon"><TrendingUp size={20} /></div></div>
-          <strong className="stat-value">{filtered.length}</strong>
-          <span className="stat-detail">Operações encontradas</span>
+  const ticket = filtered.length ? total / filtered.length : 0
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>Vendas</h1>
+          <p className="sub">Histórico das negociações e totais por período.</p>
+        </div>
+        <div className="head-actions">
+          <button className="secondary-button" onClick={exportCsv} disabled={filtered.length === 0}>
+            <Download size={18} /> Exportar planilha
+          </button>
+          <button className="primary-button" onClick={openModal}>
+            <Plus size={18} /> Registrar venda
+          </button>
+        </div>
+      </header>
+
+      <section className="stats" aria-label="Totais do período">
+        <article className="card stat">
+          <span className="kpi-icon"><CircleDollarSign size={22} /></span>
+          <span>Total vendido</span>
+          <strong>{money(total)}</strong>
         </article>
-        <article className="stat-card">
-          <div className="stat-top"><span>Valor comercializado</span><div className="stat-icon"><CircleDollarSign size={20} /></div></div>
-          <strong className="stat-value">{money(total)}</strong>
-          <span className="stat-detail">Soma das vendas filtradas</span>
+        <article className="card stat">
+          <span className="kpi-icon"><Receipt size={22} /></span>
+          <span>Vendas</span>
+          <strong>{filtered.length}</strong>
+        </article>
+        <article className="card stat">
+          <span className="kpi-icon"><TrendingUp size={22} /></span>
+          <span>Ticket médio</span>
+          <strong>{money(ticket)}</strong>
         </article>
       </section>
 
-      <section className="panel filters-panel date-filters">
-        <div className="date-filter">
-          <CalendarDays size={17} />
-          <label>De</label>
-          <input type="date" value={dateStart} onChange={event => setDateStart(event.target.value)} />
+      <section className="card toolbar dates">
+        <div className="form-field">
+          <label htmlFor="date-start">De</label>
+          <input id="date-start" type="date" value={dateStart} max={dateEnd || undefined} onChange={event => setDateStart(event.target.value)} />
         </div>
-        <div className="date-filter">
-          <label>Até</label>
-          <input type="date" value={dateEnd} onChange={event => setDateEnd(event.target.value)} />
+        <div className="form-field">
+          <label htmlFor="date-end">Até</label>
+          <input id="date-end" type="date" value={dateEnd} min={dateStart || undefined} onChange={event => setDateEnd(event.target.value)} />
         </div>
         <button className="secondary-button" onClick={() => {
           setDateStart('')
           setDateEnd('')
-        }}>Limpar período</button>
+        }}>
+          Limpar período
+        </button>
       </section>
 
-      {error && !modal && <div className="error-message">{error}</div>}
-
-      <section className="panel table-panel">
-        <div className="panel-heading">
-          <div><h2>Histórico de vendas</h2><p>Registros das negociações concluídas</p></div>
+      {error && !modal && (
+        <div className="error-message" role="alert">
+          {error} <button className="text-button" onClick={load}>Tentar de novo</button>
         </div>
-        {filtered.length === 0 ? (
-          <div className="empty-state">
-            <CircleDollarSign size={34} />
-            <strong>Nenhuma venda neste período</strong>
-            <span>Quando uma negociação for registrada, ela aparecerá aqui.</span>
-          </div>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead><tr><th>Motocicleta</th><th>Data</th><th>Pagamento</th><th>Valor</th></tr></thead>
-              <tbody>
-                {filtered.map(sale => (
-                  <tr key={sale._id}>
-                    <td><strong>{sale.motorcycleName}</strong></td>
-                    <td>{date(sale.saleDate)}</td>
-                    <td>{methods[sale.paymentMethod] || sale.paymentMethod}</td>
-                    <td className="table-money">{money(sale.salePrice)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      )}
+
+      {filtered.length === 0 ? (
+        <div className="card empty">
+          <p>Nenhuma venda neste período.</p>
+          <p className="empty-hint">Quando você registrar uma venda, ela aparece aqui.</p>
+        </div>
+      ) : (
+        <section className="card">
+          <SalesLedger sales={filtered} />
+        </section>
+      )}
 
       {modal && (
-        <div className="modal-backdrop" onMouseDown={event => {
-          if (event.target === event.currentTarget) setModal(false)
-        }}>
-          <div className="modal-card">
-            <div className="modal-heading">
-              <div><span className="eyebrow">NOVA OPERAÇÃO</span><h2>Registrar venda</h2></div>
-              <button className="icon-button" onClick={() => setModal(false)}><X size={20} /></button>
-            </div>
-            <form onSubmit={submit}>
-              <div className="form-grid">
-                <div className="form-field full-field">
-                  <label>Motocicleta *</label>
-                  <select value={motorcycleId} onChange={event => {
-                    setMotorcycleId(event.target.value)
-                    const item = available.find(m => m._id === event.target.value)
-                    setSalePrice(item ? String(item.price) : '')
-                  }} required>
-                    <option value="">Selecione uma motocicleta</option>
-                    {available.map(item => (
-                      <option key={item._id} value={item._id}>{item.brand} {item.model} — {item.year}</option>
-                    ))}
-                  </select>
-                  {available.length === 0 && <span className="field-help">Não existem motocicletas disponíveis para venda.</span>}
-                </div>
-                {selected && (
-                  <div className="selected-vehicle full-field">
-                    <span>Preço cadastrado</span>
-                    <strong>{money(selected.price)}</strong>
-                  </div>
+        <Modal title="Registrar venda" onClose={() => setModal(false)}>
+          <form onSubmit={submit}>
+            <div className="form-grid">
+              <div className="form-field full-field">
+                <label htmlFor="sale-moto">Moto *</label>
+                <select id="sale-moto" value={motorcycleId} onChange={event => {
+                  setMotorcycleId(event.target.value)
+                  const item = available.find(m => m._id === event.target.value)
+                  setSalePrice(item ? String(item.price) : '')
+                }} required>
+                  <option value="">Selecione uma moto</option>
+                  {available.map(item => (
+                    <option key={item._id} value={item._id}>
+                      {item.brand} {item.model}, {item.year}{item.plate ? `, ${item.plate}` : ''}
+                      {item.status === 'reservada' ? ' (reservada)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {available.length === 0 && (
+                  <span className="field-help">Não há motos à venda. Cadastre uma no estoque.</span>
                 )}
-                <div className="form-field">
-                  <label>Valor da venda (R$) *</label>
-                  <input type="number" min="0.01" step="0.01" value={salePrice} onChange={event => setSalePrice(event.target.value)} required />
-                </div>
-                <div className="form-field">
-                  <label>Data da venda *</label>
-                  <input type="date" value={saleDate} onChange={event => setSaleDate(event.target.value)} required />
-                </div>
-                <div className="form-field full-field">
-                  <label>Forma de pagamento *</label>
-                  <select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>
-                    <option value="pix">Pix</option>
-                    <option value="dinheiro">Dinheiro</option>
-                    <option value="cartao">Cartão</option>
-                    <option value="financiamento">Financiamento</option>
-                    <option value="outro">Outro</option>
-                  </select>
-                </div>
-                <div className="form-field full-field">
-                  <label>Observações</label>
-                  <textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={500} placeholder="Observações comerciais opcionais" />
-                </div>
               </div>
-              {error && <div className="error-message">{error}</div>}
-              <div className="modal-actions">
-                <button type="button" className="secondary-button" onClick={() => setModal(false)}>Cancelar</button>
-                <button className="primary-button" disabled={loading || available.length === 0}>
-                  {loading ? 'Registrando...' : 'Confirmar venda'}
-                </button>
+              {selected && (
+                <div className="selected-vehicle full-field">
+                  <span>Preço cadastrado</span>
+                  <strong>{money(selected.price)}</strong>
+                </div>
+              )}
+              <div className="form-field">
+                <label htmlFor="sale-price">Valor da venda (R$) *</label>
+                <input id="sale-price" type="number" min="0.01" step="0.01" value={salePrice} onChange={event => setSalePrice(event.target.value)} required />
               </div>
-            </form>
-          </div>
-        </div>
+              <div className="form-field">
+                <label htmlFor="sale-date">Data da venda *</label>
+                <input id="sale-date" type="date" value={saleDate} max={today()} onChange={event => setSaleDate(event.target.value)} required />
+              </div>
+              <div className="form-field full-field">
+                <label htmlFor="sale-payment">Forma de pagamento *</label>
+                <select id="sale-payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>
+                  {Object.entries(paymentLabels).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field full-field">
+                <label htmlFor="sale-notes">Observações</label>
+                <textarea id="sale-notes" value={notes} onChange={event => setNotes(event.target.value)} maxLength={500} placeholder="Opcional" />
+              </div>
+            </div>
+            {error && <div className="error-message" role="alert">{error}</div>}
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setModal(false)}>Cancelar</button>
+              <button className="primary-button" disabled={loading || available.length === 0}>
+                {loading ? 'Registrando...' : 'Confirmar venda'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   )

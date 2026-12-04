@@ -21,7 +21,7 @@ router.get('/', async (req, res, next) => {
             }
           }
         ]),
-        Sale.find().sort({ saleDate: -1 }).limit(5)
+        Sale.find().sort({ saleDate: -1 }).limit(5).lean()
       ])
 
     res.json({
@@ -29,7 +29,7 @@ router.get('/', async (req, res, next) => {
       available,
       reserved,
       sold,
-      revenue: sales[0]?.revenue || 0,
+      revenue: Math.round((sales[0]?.revenue || 0) * 100) / 100,
       salesCount: sales[0]?.count || 0,
       recentSales
     })
