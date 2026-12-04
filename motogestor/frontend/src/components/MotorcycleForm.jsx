@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import Modal from './Modal'
+import { getErrorMessage } from '../utils/errors'
 
 const initial = {
   brand: '',
@@ -11,6 +12,11 @@ const initial = {
   chassis: '',
   description: '',
   status: 'disponivel'
+}
+
+const normalizers = {
+  plate: value => value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7),
+  chassis: value => value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 25)
 }
 
 export default function MotorcycleForm({ motorcycle, onClose, onSave }) {
@@ -31,9 +37,12 @@ export default function MotorcycleForm({ motorcycle, onClose, onSave }) {
   }, [motorcycle])
 
   function update(event) {
+    const { name, value } = event.target
+    const normalize = normalizers[name]
+
     setForm(current => ({
       ...current,
-      [event.target.name]: event.target.value
+      [name]: normalize ? normalize(value) : value
     }))
   }
 
@@ -49,75 +58,66 @@ export default function MotorcycleForm({ motorcycle, onClose, onSave }) {
       })
       onClose()
     } catch (err) {
-      setError(err.response?.data?.message || 'Não foi possível salvar o cadastro.')
+      setError(getErrorMessage(err, 'Não foi possível salvar o cadastro.'))
     } finally {
       setLoading(false)
     }
   }
 
+  const maxYear = new Date().getFullYear() + 1
+
   return (
-    <div className="modal-backdrop" onMouseDown={event => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <div className="modal-card">
-        <div className="modal-heading">
-          <div>
-            <span className="eyebrow">GESTÃO DE ESTOQUE</span>
-            <h2>{motorcycle ? 'Editar motocicleta' : 'Nova motocicleta'}</h2>
+    <Modal title={motorcycle ? 'Editar moto' : 'Nova moto'} onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="form-grid">
+          <div className="form-field">
+            <label htmlFor="brand">Fabricante *</label>
+            <input id="brand" name="brand" value={form.brand} onChange={update} placeholder="Ex.: Honda" required maxLength={60} />
           </div>
-          <button className="icon-button" onClick={onClose}><X size={20} /></button>
+          <div className="form-field">
+            <label htmlFor="model">Modelo *</label>
+            <input id="model" name="model" value={form.model} onChange={update} placeholder="Ex.: CG 160 Fan" required maxLength={80} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="year">Ano *</label>
+            <input id="year" type="number" name="year" value={form.year} onChange={update} min="1950" max={maxYear} required />
+          </div>
+          <div className="form-field">
+            <label htmlFor="color">Cor *</label>
+            <input id="color" name="color" value={form.color} onChange={update} placeholder="Ex.: Vermelha" required maxLength={40} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="price">Preço de venda (R$) *</label>
+            <input id="price" type="number" name="price" value={form.price} onChange={update} min="0.01" step="0.01" placeholder="0,00" required />
+          </div>
+          <div className="form-field">
+            <label htmlFor="plate">Placa</label>
+            <input id="plate" name="plate" value={form.plate} onChange={update} placeholder="ABC1D23" maxLength={7} autoComplete="off" />
+          </div>
+          <div className="form-field full-field">
+            <label htmlFor="chassis">Chassi</label>
+            <input id="chassis" name="chassis" value={form.chassis} onChange={update} placeholder="Opcional" maxLength={25} autoComplete="off" />
+          </div>
+          <div className="form-field full-field">
+            <label htmlFor="description">Descrição</label>
+            <textarea id="description" name="description" value={form.description} onChange={update} placeholder="Informações adicionais sobre a moto" maxLength={500} />
+          </div>
+          <div className="form-field full-field">
+            <label htmlFor="status">Situação</label>
+            <select id="status" name="status" value={form.status} onChange={update}>
+              <option value="disponivel">Disponível</option>
+              <option value="reservada">Reservada</option>
+            </select>
+          </div>
         </div>
-        <form onSubmit={submit}>
-          <div className="form-grid">
-            <div className="form-field">
-              <label>Fabricante *</label>
-              <input name="brand" value={form.brand} onChange={update} placeholder="Ex.: Honda" required maxLength={60} />
-            </div>
-            <div className="form-field">
-              <label>Modelo *</label>
-              <input name="model" value={form.model} onChange={update} placeholder="Ex.: CG 160 Fan" required maxLength={80} />
-            </div>
-            <div className="form-field">
-              <label>Ano *</label>
-              <input type="number" name="year" value={form.year} onChange={update} min="1900" max="2100" required />
-            </div>
-            <div className="form-field">
-              <label>Cor *</label>
-              <input name="color" value={form.color} onChange={update} placeholder="Ex.: Vermelha" required maxLength={40} />
-            </div>
-            <div className="form-field">
-              <label>Preço de venda (R$) *</label>
-              <input type="number" name="price" value={form.price} onChange={update} min="0.01" step="0.01" placeholder="0,00" required />
-            </div>
-            <div className="form-field">
-              <label>Placa</label>
-              <input name="plate" value={form.plate} onChange={update} placeholder="Opcional" maxLength={10} />
-            </div>
-            <div className="form-field full-field">
-              <label>Chassi</label>
-              <input name="chassis" value={form.chassis} onChange={update} placeholder="Opcional" maxLength={40} />
-            </div>
-            <div className="form-field full-field">
-              <label>Descrição</label>
-              <textarea name="description" value={form.description} onChange={update} placeholder="Informações adicionais sobre a motocicleta" maxLength={500} />
-            </div>
-            <div className="form-field full-field">
-              <label>Situação</label>
-              <select name="status" value={form.status} onChange={update}>
-                <option value="disponivel">Disponível</option>
-                <option value="reservada">Reservada</option>
-              </select>
-            </div>
-          </div>
-          {error && <div className="error-message">{error}</div>}
-          <div className="modal-actions">
-            <button type="button" className="secondary-button" onClick={onClose}>Cancelar</button>
-            <button className="primary-button" disabled={loading}>
-              {loading ? 'Salvando...' : 'Salvar motocicleta'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <div className="error-message" role="alert">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="secondary-button" onClick={onClose}>Cancelar</button>
+          <button className="primary-button" disabled={loading}>
+            {loading ? 'Salvando...' : 'Salvar moto'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

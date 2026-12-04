@@ -1,178 +1,181 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Bike,
-  CircleDollarSign,
-  ShoppingBag,
-  TrendingUp,
-  ArrowUpRight,
-  Plus,
-  CalendarDays,
-  Activity
-} from 'lucide-react'
+import { ArrowUpRight, Hourglass, Plus, Tags, TrendingUp, Wallet } from 'lucide-react'
 import api from '../services/api'
+import Donut from '../components/Donut'
+import HeroDeco from '../components/HeroDeco'
+import MotoArt from '../components/MotoArt'
+import MotorcycleCard from '../components/MotorcycleCard'
+import SalesLedger from '../components/SalesLedger'
+import { getUser } from '../utils/auth'
+import { getErrorMessage } from '../utils/errors'
+import { money } from '../utils/format'
 
-const money = value => new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL'
-}).format(value || 0)
-
-const date = value => new Date(value).toLocaleDateString('pt-BR')
+function greeting() {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Bom dia'
+  if (hour < 18) return 'Boa tarde'
+  return 'Boa noite'
+}
 
 export default function Dashboard() {
   const [data, setData] = useState(null)
+  const [motos, setMotos] = useState([])
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    api.get('/dashboard')
-      .then(response => setData(response.data))
-      .catch(() => setError('Não foi possível carregar os indicadores.'))
-  }, [])
+  function load() {
+    setError('')
+    Promise.all([
+      api.get('/dashboard'),
+      api.get('/motorcycles').then(response => response.data).catch(() => null)
+    ])
+      .then(([dashboard, list]) => {
+        setData(dashboard.data)
+        setMotos(list)
+      })
+      .catch(err => setError(getErrorMessage(err, 'Não foi possível carregar os dados.')))
+  }
 
-  if (error) return <div className="error-message">{error}</div>
-  if (!data) return <div className="loading">Carregando painel...</div>
+  useEffect(load, [])
 
-  const cards = [
-    { label: 'Motocicletas cadastradas', value: data.total, icon: Bike, detail: 'Total no sistema' },
-    { label: 'Disponíveis', value: data.available, icon: ShoppingBag, detail: 'Prontas para negociação' },
-    { label: 'Vendas realizadas', value: data.salesCount, icon: TrendingUp, detail: 'Operações registradas' },
-    { label: 'Faturamento registrado', value: money(data.revenue), icon: CircleDollarSign, detail: 'Valor bruto das vendas' }
+  if (error) {
+    return (
+      <div className="page">
+        <div className="error-message" role="alert">{error}</div>
+        <button className="secondary-button" onClick={load}>Tentar de novo</button>
+      </div>
+    )
+  }
+
+  if (!data) return <div className="page"><div className="loading">Carregando...</div></div>
+
+  const inStock = data.available + data.reserved
+  const stockValue = motos
+    ? motos.filter(item => item.status !== 'vendida').reduce((sum, item) => sum + item.price, 0)
+    : null
+  const ticket = data.salesCount ? data.revenue / data.salesCount : 0
+  const firstName = String(getUser().name || 'Administrador').split(' ')[0]
+
+  const segments = [
+    { label: 'disponíveis', value: data.available, color: '#16a34a' },
+    { label: 'reservadas', value: data.reserved, color: '#e0a21b' },
+    { label: 'vendidas', value: data.sold, color: '#2456d6' }
+  ]
+
+  const kpis = [
+    {
+      key: 'revenue',
+      label: 'Faturamento registrado',
+      value: money(data.revenue),
+      note: `${data.salesCount} ${data.salesCount === 1 ? 'venda' : 'vendas'} no total`,
+      icon: Wallet,
+      featured: true
+    },
+    {
+      key: 'ticket',
+      label: 'Ticket médio',
+      value: money(ticket),
+      note: 'valor médio por venda',
+      icon: TrendingUp
+    },
+    {
+      key: 'stock',
+      label: 'Valor em estoque',
+      value: stockValue === null ? '—' : money(stockValue),
+      note: `${inStock} ${inStock === 1 ? 'moto à venda' : 'motos à venda'}`,
+      icon: Tags
+    },
+    {
+      key: 'reserved',
+      label: 'Reservadas',
+      value: data.reserved,
+      note: 'aguardando fechamento',
+      icon: Hourglass
+    }
   ]
 
   return (
-    <div className="dashboard-page">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">PAINEL ADMINISTRATIVO</span>
-          <h1>Visão geral</h1>
-          <p>Acompanhe o movimento da sua operação em um só lugar.</p>
+    <div className="page">
+      <section className="hero">
+        <HeroDeco />
+        <div className="hero-text">
+          <p className="hero-hello">{greeting()}, {firstName}</p>
+          {data.total === 0 ? (
+            <h1 className="hero-title">
+              <span>Estoque</span>
+              <span className="outline">vazio</span>
+            </h1>
+          ) : (
+            <h1 className="hero-title">
+              <span>{inStock} {inStock === 1 ? 'moto' : 'motos'}</span>
+              <span className="outline">no estoque</span>
+            </h1>
+          )}
+          <p className="hero-sub">
+            {data.total === 0
+              ? 'Cadastre a primeira moto para começar a controlar a loja.'
+              : `${data.available} disponíveis, ${data.reserved} reservadas e ${data.sold} já vendidas.`}
+          </p>
+          <div className="hero-actions">
+            <Link className="btn-lime" to="/motocicletas?novo=1"><Plus size={18} /> Cadastrar moto</Link>
+            <Link className="btn-ghost" to="/vendas?novo=1">Registrar venda</Link>
+          </div>
         </div>
-        <div className="heading-date">
-          <CalendarDays size={17} />
-          {new Date().toLocaleDateString('pt-BR', {
-            day: '2-digit',
-            month: 'long',
-            year: 'numeric'
-          })}
-        </div>
-      </div>
-
-      <section className="welcome-banner">
-        <div>
-          <span>CONTROLE COMERCIAL</span>
-          <h2>Uma operação mais organizada.</h2>
-          <p>Consulte seu estoque, acompanhe as vendas e mantenha suas informações atualizadas.</p>
-        </div>
-        <div className="banner-icon"><Bike size={82} strokeWidth={1.1} /></div>
+        <MotoArt night color="#3b72f0" className="hero-art" />
       </section>
 
-      <div className="section-title">
-        <div>
-          <h2>Indicadores da operação</h2>
-          <p>Dados atualizados a partir dos registros do sistema.</p>
-        </div>
-        <Activity size={20} />
-      </div>
-
-      <section className="stats-grid">
-        {cards.map(({ label, value, icon: Icon, detail }) => (
-          <article className="stat-card" key={label}>
-            <div className="stat-top">
-              <span>{label}</span>
-              <div className="stat-icon"><Icon size={20} /></div>
-            </div>
-            <strong className="stat-value">{value}</strong>
-            <span className="stat-detail">{detail}</span>
+      <section className="kpis" aria-label="Indicadores">
+        {kpis.map(({ key, label, value, note, icon: Icon, featured }) => (
+          <article key={key} className={`card kpi${featured ? ' featured' : ''}`}>
+            <span className="kpi-icon"><Icon size={20} /></span>
+            <span className="kpi-label">{label}</span>
+            <strong className="kpi-value">{value}</strong>
+            <span className="kpi-note">{note}</span>
           </article>
         ))}
       </section>
 
-      <section className="middle-grid">
-        <article className="panel inventory-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Distribuição do estoque</h2>
-              <p>Situação atual das motocicletas</p>
-            </div>
-            <Bike size={21} />
+      <div className="dash-grid">
+        <section className="card panel">
+          <div className="panel-head">
+            <h2>Últimas vendas</h2>
+            <Link to="/vendas" className="text-link">Ver todas <ArrowUpRight size={16} /></Link>
           </div>
-          {[
-            { name: 'Disponíveis', value: data.available, color: 'gold' },
-            { name: 'Reservadas', value: data.reserved, color: 'blue' },
-            { name: 'Vendidas', value: data.sold, color: 'green' }
-          ].map(item => (
-            <div className="inventory-row" key={item.name}>
-              <div className="inventory-label">
-                <span><i className={`dot ${item.color}`} />{item.name}</span>
-                <strong>{item.value}</strong>
-              </div>
-              <div className="progress-track">
-                <div
-                  className={`progress-fill ${item.color}`}
-                  style={{ width: `${data.total ? item.value / data.total * 100 : 0}%` }}
-                />
-              </div>
-            </div>
-          ))}
-          <Link to="/motocicletas" className="text-link">
-            Consultar estoque <ArrowUpRight size={16} />
-          </Link>
-        </article>
+          {data.recentSales.length === 0 ? (
+            <p className="empty-line">Nenhuma venda registrada ainda.</p>
+          ) : (
+            <SalesLedger sales={data.recentSales} />
+          )}
+        </section>
 
-        <article className="panel quick-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Ações rápidas</h2>
-              <p>Acesse as principais operações</p>
-            </div>
+        <section className="card panel">
+          <div className="panel-head">
+            <h2>Estoque por situação</h2>
           </div>
-          <Link to="/motocicletas?novo=1" className="quick-action">
-            <div className="quick-icon"><Plus size={20} /></div>
-            <div><strong>Cadastrar motocicleta</strong><span>Adicionar unidade ao estoque</span></div>
-            <ArrowUpRight size={17} />
-          </Link>
-          <Link to="/vendas" className="quick-action">
-            <div className="quick-icon"><TrendingUp size={20} /></div>
-            <div><strong>Registrar venda</strong><span>Registrar uma negociação</span></div>
-            <ArrowUpRight size={17} />
-          </Link>
-        </article>
-      </section>
+          <Donut segments={segments} total={data.total} label={data.total === 1 ? 'moto' : 'motos'} />
+          <ul className="legend">
+            {segments.map(segment => (
+              <li key={segment.label}>
+                <i style={{ background: segment.color }} />
+                <span>{segment.label}</span>
+                <strong>{segment.value}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
-      <section className="panel recent-panel">
-        <div className="panel-heading">
-          <div>
-            <h2>Vendas recentes</h2>
-            <p>Últimas operações registradas</p>
+      {motos && motos.length > 0 && (
+        <section className="recent">
+          <div className="panel-head">
+            <h2>Cadastradas há pouco</h2>
+            <Link to="/motocicletas" className="text-link">Ver estoque <ArrowUpRight size={16} /></Link>
           </div>
-          <Link to="/vendas" className="text-link">Ver histórico <ArrowUpRight size={16} /></Link>
-        </div>
-        {data.recentSales.length === 0 ? (
-          <div className="empty-state">
-            <ShoppingBag size={30} />
-            <strong>Nenhuma venda registrada</strong>
-            <span>As vendas realizadas aparecerão aqui.</span>
+          <div className="moto-grid">
+            {motos.slice(0, 4).map(item => <MotorcycleCard key={item._id} item={item} />)}
           </div>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr><th>Motocicleta</th><th>Data</th><th>Pagamento</th><th>Valor</th></tr>
-              </thead>
-              <tbody>
-                {data.recentSales.map(sale => (
-                  <tr key={sale._id}>
-                    <td><strong>{sale.motorcycleName}</strong></td>
-                    <td>{date(sale.saleDate)}</td>
-                    <td>{sale.paymentMethod}</td>
-                    <td className="table-money">{money(sale.salePrice)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   )
 }
